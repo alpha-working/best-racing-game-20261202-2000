@@ -1,7 +1,3 @@
-// Aurora Coast GP entry point. Wires the canvas, input, and race state
-// together, drives the animation loop for live play, and stages fixed
-// scenes when a screenshot name is passed in the URL query string.
-
 import { applySkin, createRace, runSmoke, snapshotState, startRace, stepRace } from './race.js';
 import { drawFrame } from './paint.js';
 import { attachInput, createInput, steerValue } from './controls.js';
@@ -19,22 +15,28 @@ function setSpeed(value) {
   state.player.topSpeed = Math.max(state.player.topSpeed || 0, value);
 }
 
-function placeRivals(placements) {
-  placements.forEach(([dz, x], i) => {
-    state.rivals[i].z = state.player.z + dz;
-    state.rivals[i].x = x;
-  });
-}
-
-function stageShot(name) {
+function primeShot(name) {
   state = createRace(20261203, 2);
   const track = state.track;
-  if (name === 'garage' || name === 'title') {
-    if (name === 'title') state.phase = 'racing';
+  if (name === 'garage') {
     state.player.z = track.trackLength * 0.16;
     state.player.x = -0.12;
     setSpeed(9200);
-    placeRivals([[1600, -0.5], [2600, 0.45]]);
+    state.rivals[0].z = state.player.z + 1600;
+    state.rivals[0].x = -0.5;
+    state.rivals[1].z = state.player.z + 2600;
+    state.rivals[1].x = 0.45;
+    return;
+  }
+  if (name === 'title') {
+    state.phase = 'racing';
+    state.player.z = track.trackLength * 0.16;
+    state.player.x = -0.12;
+    setSpeed(9200);
+    state.rivals[0].z = state.player.z + 1600;
+    state.rivals[0].x = -0.5;
+    state.rivals[1].z = state.player.z + 2600;
+    state.rivals[1].x = 0.45;
     return;
   }
   if (name === 'start') {
@@ -59,7 +61,20 @@ function stageShot(name) {
     state.player.bestLapTime = 37.42;
     state.player.lastLapTime = 38.06;
     state.player.driftScore = 420;
-    placeRivals([[1600, -0.5], [2600, 0.45], [3600, -0.15], [-800, 0.3], [-1600, -0.4], [-2400, 0.55], [-3200, -0.2]]);
+    state.rivals[0].z = state.player.z + 1600;
+    state.rivals[0].x = -0.5;
+    state.rivals[1].z = state.player.z + 2600;
+    state.rivals[1].x = 0.45;
+    state.rivals[2].z = state.player.z + 3600;
+    state.rivals[2].x = -0.15;
+    state.rivals[3].z = state.player.z - 800;
+    state.rivals[3].x = 0.3;
+    state.rivals[4].z = state.player.z - 1600;
+    state.rivals[4].x = -0.4;
+    state.rivals[5].z = state.player.z - 2400;
+    state.rivals[5].x = 0.55;
+    state.rivals[6].z = state.player.z - 3200;
+    state.rivals[6].x = -0.2;
     if (name === 'pause') state.paused = true;
   } else if (name === 'drift') {
     state.player.z = track.trackLength * 1.38;
@@ -73,7 +88,20 @@ function stageShot(name) {
     state.player.lapStartTime = 29.1;
     state.player.bestLapTime = 36.88;
     state.player.lastLapTime = 37.51;
-    placeRivals([[1500, -0.2], [2400, -0.15], [3400, 0.5], [-700, -0.3], [-1500, 0.4], [-2300, -0.55], [-3100, 0.2]]);
+    state.rivals[0].z = state.player.z + 1500;
+    state.rivals[0].x = -0.2;
+    state.rivals[1].z = state.player.z + 2400;
+    state.rivals[1].x = -0.15;
+    state.rivals[2].z = state.player.z + 3400;
+    state.rivals[2].x = 0.5;
+    state.rivals[3].z = state.player.z - 700;
+    state.rivals[3].x = -0.3;
+    state.rivals[4].z = state.player.z - 1500;
+    state.rivals[4].x = 0.4;
+    state.rivals[5].z = state.player.z - 2300;
+    state.rivals[5].x = -0.55;
+    state.rivals[6].z = state.player.z - 3100;
+    state.rivals[6].x = 0.2;
   } else if (name === 'pack') {
     state.player.z = track.trackLength * 1.58;
     state.player.x = 0.08;
@@ -85,7 +113,12 @@ function stageShot(name) {
     state.player.bestLapTime = 36.2;
     state.player.lastLapTime = 36.74;
     state.player.driftScore = 980;
-    placeRivals([[900, -0.55], [1500, -0.2], [2200, 0.2], [3000, 0.5], [-700, -0.35], [-1400, 0.25], [-2100, -0.6]]);
+    const offsets = [900, 1500, 2200, 3000, -700, -1400, -2100];
+    const lanes = [-0.55, -0.2, 0.2, 0.5, -0.35, 0.25, -0.6];
+    state.rivals.forEach((rival, i) => {
+      rival.z = state.player.z + offsets[i];
+      rival.x = lanes[i];
+    });
   } else if (name === 'finish') {
     state.phase = 'finished';
     state.time = 104.72;
@@ -106,7 +139,7 @@ function stageShot(name) {
   }
 }
 
-stageShot(shotName);
+primeShot(shotName);
 
 function reset() {
   state = createRace(20261203, state.skinIndex || 0);

@@ -13,14 +13,14 @@ const caps = {
   game_max_bytes: 48 * 1024 * 1024,
 };
 
-function stageEntryFiles() {
+function copyEntryTree() {
   mkdirSync(outputDir, { recursive: true });
-  for (const name of ['game', 'screenshots']) {
-    rmSync(join(outputDir, name), { recursive: true, force: true });
-    cpSync(join(here, name), join(outputDir, name), { recursive: true });
-  }
+  rmSync(join(outputDir, 'game'), { recursive: true, force: true });
+  rmSync(join(outputDir, 'screenshots'), { recursive: true, force: true });
+  cpSync(join(here, 'game'), join(outputDir, 'game'), { recursive: true });
+  cpSync(join(here, 'screenshots'), join(outputDir, 'screenshots'), { recursive: true });
 }
 
-stageEntryFiles();
+copyEntryTree();
 const dossier = buildDossier(outputDir, caps);
 writeFileSync(join(outputDir, 'dossier.json'), dossier);

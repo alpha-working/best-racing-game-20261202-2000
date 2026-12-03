@@ -2,8 +2,12 @@ import { PALETTE, RACE, SKINS, VIEW, clamp, lerp, shade } from './palette.js';
 import { exponentialFog, percentRemaining, segmentAt } from './course.js';
 import { playerPosition, standings } from './race.js';
 
-const DISPLAY_FONT = '"Arial Black","Trebuchet MS",Verdana,sans-serif';
-const BODY_FONT = '"Trebuchet MS",Verdana,sans-serif';
+// Chunky rounded stacks for a deliberately playful sticker-letter look.
+// System fallbacks keep the entry self-contained and deterministic; the
+// per-letter bounce and thick outlines below carry the playful identity even
+// when a named rounded face is unavailable on the rendering machine.
+const DISPLAY_FONT = '"Baloo 2","Fredoka","Arial Rounded MT Bold","Comic Sans MS","Nunito","Quicksand","Trebuchet MS","Noto Sans",sans-serif';
+const BODY_FONT = '"Baloo 2","Nunito","Quicksand","Arial Rounded MT Bold","Trebuchet MS","Noto Sans",sans-serif';
 const mapCache = new WeakMap();
 
 function roundedPath(ctx, x, y, w, h, r) {
@@ -35,26 +39,62 @@ function displayText(ctx, text, x, y, options = {}) {
   if (options.rotate) ctx.rotate(options.rotate);
   if (options.skew) ctx.transform(1, 0, options.skew, 1, 0, 0);
   ctx.font = `${options.weight || 900} ${size}px ${options.body ? BODY_FONT : DISPLAY_FONT}`;
+  // Consistent letter tracking: wide for labels/titles, tight for numbers.
+  const tracking = options.tracking !== undefined ? options.tracking : (options.body ? size * 0.04 : size * 0.02);
+  try { ctx.letterSpacing = `${tracking.toFixed(2)}px`; } catch { /* older canvas: tracking unsupported */ }
   ctx.textAlign = options.align || 'left';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.miterLimit = 2;
   if (options.shadow !== false) {
-    ctx.shadowColor = 'rgba(2,4,14,0.72)';
-    ctx.shadowBlur = Math.max(2, size * 0.12);
-    ctx.shadowOffsetY = Math.max(2, size * 0.07);
+    ctx.shadowColor = 'rgba(2,4,14,0.62)';
+    ctx.shadowBlur = Math.max(2, size * 0.1);
+    ctx.shadowOffsetY = Math.max(2, size * 0.06);
   }
-  ctx.lineWidth = options.lineWidth || Math.max(3, size * 0.16);
-  ctx.strokeStyle = options.stroke || PALETTE.ink;
-  ctx.strokeText(text, 0, 0);
-  if (options.stops) {
-    const gradient = ctx.createLinearGradient(0, -size * 0.62, 0, size * 0.62);
-    for (const [offset, color] of options.stops) gradient.addColorStop(offset, color);
-    ctx.fillStyle = gradient;
+  const makeFill = () => {
+    if (options.stops) {
+      const gradient = ctx.createLinearGradient(0, -size * 0.62, 0, size * 0.62);
+      for (const [offset, color] of options.stops) gradient.addColorStop(offset, color);
+      return gradient;
+    }
+    return options.fill || '#ffffff';
+  };
+  const outerWidth = options.lineWidth || Math.max(4, size * (options.body ? 0.15 : 0.2));
+  if (options.bubble !== false && String(text).length > 1) {
+    // Bubble-letter rendering: each glyph gets a tiny deterministic bounce,
+    // tilt, and sticker outline so titles and HUD labels read playful at a
+    // glance instead of looking like plain bold system text.
+    const glyphs = [...String(text)];
+    const widths = glyphs.map((glyph) => ctx.measureText(glyph).width);
+    const totalWidth = widths.reduce((sum, width) => sum + width, 0) + tracking * Math.max(0, glyphs.length - 1);
+    let cursor = ctx.textAlign === 'center' ? -totalWidth / 2 : ctx.textAlign === 'right' ? -totalWidth : 0;
+    glyphs.forEach((glyph, index) => {
+      const width = widths[index];
+      ctx.save();
+      ctx.translate(cursor + width / 2, ((index % 3) - 1) * size * (options.body ? 0.014 : 0.028));
+      ctx.rotate(((index % 5) - 2) * (options.body ? 0.008 : 0.016));
+      ctx.scale(1, 1 + (index % 2) * (options.body ? 0.02 : 0.045));
+      ctx.textAlign = 'center';
+      ctx.lineWidth = outerWidth;
+      ctx.strokeStyle = options.stroke || PALETTE.ink;
+      ctx.strokeText(glyph, 0, 0);
+      if (!options.body) {
+        ctx.lineWidth = Math.max(2, outerWidth * 0.58);
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+        ctx.strokeText(glyph, 0, 0);
+      }
+      ctx.fillStyle = makeFill();
+      ctx.fillText(glyph, 0, 0);
+      ctx.restore();
+      cursor += width + tracking;
+    });
   } else {
-    ctx.fillStyle = options.fill || '#ffffff';
+    ctx.lineWidth = outerWidth;
+    ctx.strokeStyle = options.stroke || PALETTE.ink;
+    ctx.strokeText(text, 0, 0);
+    ctx.fillStyle = makeFill();
+    ctx.fillText(text, 0, 0);
   }
-  ctx.fillText(text, 0, 0);
   ctx.restore();
 }
 
@@ -1062,12 +1102,12 @@ function drawHud(ctx, state) {
   const currentLapTime = state.phase === 'racing' ? Math.max(0, state.time - (p.lapStartTime || 0)) : 0;
   const raceProgress = clamp(p.z / (state.track.trackLength * RACE.laps), 0, 1);
 
-  displayText(ctx, 'POSITION', 30, 34, { size: 17, fill: '#bff3ff', lineWidth: 5, skew: -0.08 });
+  displayText(ctx, 'POSITION', 30, 34, { size: 17, fill: '#bff3ff', lineWidth: 5, skew: -0.08, tracking: 3 });
   displayText(ctx, `P${pos}`, 28, 82, {
-    size: 76, stops: [[0, '#fff7ae'], [0.5, PALETTE.accent], [1, '#ff8500']], skew: -0.08,
+    size: 76, stops: [[0, '#fff7ae'], [0.5, PALETTE.accent], [1, '#ff8500']], skew: -0.08, tracking: 0,
   });
-  displayText(ctx, '/ 8', 132, 88, { size: 30, fill: '#ffffff', lineWidth: 7 });
-  displayText(ctx, `LAP ${p.lap}/${RACE.laps}`, 30, 132, { size: 34, fill: '#ffffff', lineWidth: 8, skew: -0.06 });
+  displayText(ctx, '/ 8', 132, 88, { size: 30, fill: '#ffffff', lineWidth: 7, tracking: 1 });
+  displayText(ctx, `LAP ${p.lap}/${RACE.laps}`, 30, 132, { size: 34, fill: '#ffffff', lineWidth: 8, skew: -0.06, tracking: 1.5 });
   if (ahead) {
     const gap = (ahead.distance - rows[playerIndex].distance) / Math.max(p.speed, 4200);
     displayText(ctx, `AHEAD ${ahead.car.name} +${gap.toFixed(2)}s`, 30, 164, { size: 19, fill: '#ffd6e0', lineWidth: 6 });
@@ -1096,8 +1136,8 @@ function drawHud(ctx, state) {
   ctx.fill();
   displayText(ctx, `RACE ${Math.round(raceProgress * 100)}%`, 640, 162, { size: 16, align: 'center', fill: '#e0f7ff', lineWidth: 5 });
 
-  displayText(ctx, 'TIME', 1250, 34, { size: 17, align: 'right', fill: '#bff3ff', lineWidth: 5, skew: -0.08 });
-  displayText(ctx, formatTime(state.time), 1250, 72, { size: 43, align: 'right', fill: '#ffffff', lineWidth: 9, skew: -0.05 });
+  displayText(ctx, 'TIME', 1250, 34, { size: 17, align: 'right', fill: '#bff3ff', lineWidth: 5, skew: -0.08, tracking: 3 });
+  displayText(ctx, formatTime(state.time), 1250, 72, { size: 43, align: 'right', fill: '#ffffff', lineWidth: 9, skew: -0.05, tracking: 0 });
   displayText(ctx, `LAP ${formatTime(currentLapTime)}`, 1250, 108, { size: 23, align: 'right', fill: '#e0f7ff', lineWidth: 6 });
   displayText(ctx, p.bestLapTime ? `BEST ${formatTime(p.bestLapTime)}` : 'BEST --', 1250, 136, {
     size: 21, align: 'right', fill: p.bestLapTime ? PALETTE.accent : '#ffffff', lineWidth: 6,
@@ -1186,17 +1226,17 @@ function drawCheckeredLine(ctx, x, y, w, cell) {
 function drawTitle(ctx, state) {
   drawGame(ctx, state, { title: true });
   displayText(ctx, 'AURORA GP', VIEW.width / 2, 164, {
-    size: 104, align: 'center', stops: [[0, '#ffffff'], [0.48, '#ffe45e'], [1, '#ff8500']], lineWidth: 16, rotate: -0.025, skew: -0.06,
+    size: 104, align: 'center', stops: [[0, '#ffffff'], [0.48, '#ffe45e'], [1, '#ff8500']], lineWidth: 15, rotate: -0.025, skew: -0.06, tracking: 2,
   });
   displayText(ctx, 'SUNSET COAST GRAND PRIX', VIEW.width / 2, 236, {
-    size: 35, align: 'center', fill: PALETTE.cyan, lineWidth: 9, skew: -0.06,
+    size: 35, align: 'center', fill: PALETTE.cyan, lineWidth: 8, skew: -0.06, tracking: 4,
   });
   drawCheckeredLine(ctx, VIEW.width / 2 - 210, 268, 420, 14);
   displayText(ctx, '3 LAPS · 8 CARS · DRIFT FOR BOOST', VIEW.width / 2, 324, {
-    size: 29, align: 'center', fill: '#ffffff', lineWidth: 8,
+    size: 29, align: 'center', fill: '#ffffff', lineWidth: 7, body: true, weight: 800, tracking: 1.5,
   });
   displayText(ctx, 'WASD / ARROWS DRIVE · SPACE DRIFT', VIEW.width / 2, 364, {
-    size: 24, align: 'center', fill: '#e0f7ff', lineWidth: 7,
+    size: 24, align: 'center', fill: '#e0f7ff', lineWidth: 6, body: true, weight: 700, tracking: 1,
   });
   displayText(ctx, 'START RACE', VIEW.width / 2, 438, {
     size: 42, align: 'center', stops: [[0, '#fff7ae'], [1, '#ff8500']], lineWidth: 10, rotate: -0.02,
@@ -1210,29 +1250,150 @@ function drawTitle(ctx, state) {
   ctx.stroke();
 }
 
+function drawGarageBackdrop(ctx, skin) {
+  // Full-screen showroom: this intentionally replaces the race scene rather
+  // than overlaying a menu on top of gameplay.
+  const wall = ctx.createLinearGradient(0, 0, 0, VIEW.height);
+  wall.addColorStop(0, '#1b0f4d');
+  wall.addColorStop(0.52, '#2a1464');
+  wall.addColorStop(1, '#0a1028');
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.lineWidth = 2;
+  for (let x = 80; x < VIEW.width; x += 128) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 500);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  roundedPath(ctx, 226, 58, 828, 452, 44);
+  ctx.fill();
+  ctx.strokeStyle = skin.color;
+  ctx.lineWidth = 6;
+  roundedPath(ctx, 226, 58, 828, 452, 44);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(53,211,255,0.75)';
+  ctx.lineWidth = 3;
+  roundedPath(ctx, 246, 78, 788, 412, 36);
+  ctx.stroke();
+
+  for (const x of [310, 640, 970]) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 72);
+    ctx.stroke();
+    const lamp = ctx.createRadialGradient(x, 92, 4, x, 92, 92);
+    lamp.addColorStop(0, 'rgba(255,244,180,0.95)');
+    lamp.addColorStop(0.35, 'rgba(255,210,63,0.34)');
+    lamp.addColorStop(1, 'rgba(255,210,63,0)');
+    ctx.fillStyle = lamp;
+    ctx.beginPath();
+    ctx.arc(x, 92, 92, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff3b0';
+    ctx.beginPath();
+    ctx.ellipse(x, 84, 34, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (const [x, color] of [[92, PALETTE.magenta], [1128, PALETTE.cyan]]) {
+    ctx.fillStyle = 'rgba(8,10,30,0.72)';
+    roundedPath(ctx, x, 150, 60, 300, 22);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    roundedPath(ctx, x, 150, 60, 300, 22);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x + 30, 205, 15, 0, Math.PI * 2);
+    ctx.arc(x + 30, 395, 15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const floor = ctx.createLinearGradient(0, 486, 0, VIEW.height);
+  floor.addColorStop(0, '#20144f');
+  floor.addColorStop(1, '#070b1d');
+  ctx.fillStyle = floor;
+  ctx.beginPath();
+  ctx.moveTo(0, 500);
+  ctx.lineTo(VIEW.width, 500);
+  ctx.lineTo(VIEW.width, VIEW.height);
+  ctx.lineTo(0, VIEW.height);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(53,211,255,0.22)';
+  ctx.lineWidth = 2;
+  for (let i = -8; i <= 8; i += 1) {
+    ctx.beginPath();
+    ctx.moveTo(VIEW.width / 2 + i * 54, 500);
+    ctx.lineTo(VIEW.width / 2 + i * 150, VIEW.height);
+    ctx.stroke();
+  }
+  for (const y of [528, 566, 614, 674]) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(VIEW.width, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = skin.color;
+  ctx.globalAlpha = 0.24;
+  ctx.beginPath();
+  ctx.ellipse(VIEW.width / 2, 558, 366, 54, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(VIEW.width / 2, 558, 366, 54, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  for (let i = 0; i < 42; i += 1) {
+    ctx.fillStyle = ['#ffd23f', '#35d3ff', '#ff4fd8', '#80ed99'][i % 4];
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.arc(54 + ((i * 113) % 1172), 44 + ((i * 67) % 420), 3 + (i % 3), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawGarage(ctx, state) {
-  drawGame(ctx, state, { title: true });
   const skin = SKINS[state.skinIndex || 0];
+  drawGarageBackdrop(ctx, skin);
   displayText(ctx, 'GARAGE', VIEW.width / 2, 92, {
-    size: 72, align: 'center', stops: [[0, '#ffffff'], [0.48, '#ffe45e'], [1, '#ff8500']], lineWidth: 13, rotate: -0.02, skew: -0.05,
+    size: 72, align: 'center', stops: [[0, '#ffffff'], [0.48, '#ffe45e'], [1, '#ff8500']], lineWidth: 12, rotate: -0.02, skew: -0.05, tracking: 3,
   });
   displayText(ctx, 'CHOOSE YOUR SKIN', VIEW.width / 2, 140, {
-    size: 28, align: 'center', fill: PALETTE.cyan, lineWidth: 8, skew: -0.05,
+    size: 28, align: 'center', fill: PALETTE.cyan, lineWidth: 7, skew: -0.05, tracking: 3.5,
   });
   drawCheckeredLine(ctx, VIEW.width / 2 - 190, 158, 380, 12);
   displayText(ctx, '◀ ▶ CHOOSE SKIN · ENTER START RACE', VIEW.width / 2, 200, {
-    size: 24, align: 'center', fill: '#ffffff', lineWidth: 7,
+    size: 24, align: 'center', fill: '#ffffff', lineWidth: 6, body: true, weight: 800, tracking: 1,
   });
   ctx.fillStyle = 'rgba(5,8,20,0.42)';
   ctx.beginPath();
   ctx.ellipse(VIEW.width / 2, 548, 330, 42, 0, 0, Math.PI * 2);
   ctx.fill();
-  drawCar(ctx, VIEW.width / 2, 556, 560, state.player, { steer: 0, brake: false, phase: 0 });
+  drawCar(ctx, VIEW.width / 2, 556, 600, state.player, { steer: 0, brake: false, phase: 0 });
+  ctx.fillStyle = 'rgba(5,8,24,0.68)';
+  roundedPath(ctx, 178, 588, 924, 126, 26);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+  ctx.lineWidth = 3;
+  roundedPath(ctx, 178, 588, 924, 126, 26);
+  ctx.stroke();
   displayText(ctx, skin.name, VIEW.width / 2, 612, {
-    size: 40, align: 'center', stops: [[0, '#ffffff'], [1, skin.color]], lineWidth: 10, rotate: -0.015,
+    size: 40, align: 'center', stops: [[0, '#ffffff'], [1, skin.color]], lineWidth: 9, rotate: -0.015, tracking: 1.5,
   });
   displayText(ctx, state.player.team.toUpperCase(), VIEW.width / 2, 646, {
-    size: 20, align: 'center', fill: '#e0f7ff', lineWidth: 6,
+    size: 20, align: 'center', fill: '#e0f7ff', lineWidth: 5, body: true, weight: 800, tracking: 2.5,
   });
   const swatchW = 92;
   const gap = 18;
@@ -1262,18 +1423,29 @@ function drawGarage(ctx, state) {
 function drawPause(ctx, state) {
   ctx.fillStyle = 'rgba(5,8,20,0.58)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  ctx.fillStyle = 'rgba(8,10,32,0.9)';
+  roundedPath(ctx, 318, 188, 644, 356, 34);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.cyan;
+  ctx.lineWidth = 5;
+  roundedPath(ctx, 318, 188, 644, 356, 34);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,79,216,0.85)';
+  ctx.lineWidth = 3;
+  roundedPath(ctx, 334, 204, 612, 324, 28);
+  ctx.stroke();
   displayText(ctx, 'PAUSED', VIEW.width / 2, 300, {
     size: 92, align: 'center', stops: [[0, '#ffffff'], [0.5, '#ffe45e'], [1, '#ff8500']], lineWidth: 15, rotate: -0.02, skew: -0.05,
   });
   drawCheckeredLine(ctx, VIEW.width / 2 - 210, 326, 420, 12);
   displayText(ctx, 'ESC / P — RESUME', VIEW.width / 2, 392, {
-    size: 32, align: 'center', fill: '#ffffff', lineWidth: 8,
+    size: 32, align: 'center', fill: '#ffffff', lineWidth: 7, body: true, weight: 800, tracking: 1.5,
   });
   displayText(ctx, 'ENTER — RESTART TO GARAGE', VIEW.width / 2, 442, {
-    size: 32, align: 'center', fill: PALETTE.cyan, lineWidth: 8,
+    size: 32, align: 'center', fill: PALETTE.cyan, lineWidth: 7, body: true, weight: 800, tracking: 1.5,
   });
   displayText(ctx, 'WASD / ARROWS DRIVE · SPACE DRIFT', VIEW.width / 2, 492, {
-    size: 24, align: 'center', fill: '#e0f7ff', lineWidth: 7,
+    size: 24, align: 'center', fill: '#e0f7ff', lineWidth: 6, body: true, weight: 700, tracking: 1,
   });
 }
 
@@ -1306,13 +1478,13 @@ function drawResults(ctx, state) {
       size: 30, align: 'center', fill: isPlayer ? PALETTE.accent : '#ffffff', lineWidth: 7,
     });
     displayText(ctx, row.car.name, VIEW.width / 2 - 252, y, {
-      size: 28, fill: isPlayer ? PALETTE.accent : '#ffffff', lineWidth: 7,
+      size: 28, fill: isPlayer ? PALETTE.accent : '#ffffff', lineWidth: 6, body: true, weight: 800, tracking: 0.5,
     });
     displayText(ctx, row.car.team, VIEW.width / 2 - 112, y, {
-      size: 21, fill: '#e0f7ff', lineWidth: 6, body: true, weight: 800,
+      size: 21, fill: '#e0f7ff', lineWidth: 5, body: true, weight: 700, tracking: 1,
     });
     displayText(ctx, row.car.finishTime === null ? `${Math.round(row.progress * 100)}%` : formatTime(row.car.finishTime), VIEW.width / 2 + 292, y, {
-      size: 24, align: 'right', fill: '#ffffff', lineWidth: 7,
+      size: 24, align: 'right', fill: '#ffffff', lineWidth: 6, tracking: 0,
     });
     ctx.strokeStyle = isPlayer ? 'rgba(255,210,63,0.85)' : 'rgba(255,255,255,0.28)';
     ctx.lineWidth = isPlayer ? 3 : 2;

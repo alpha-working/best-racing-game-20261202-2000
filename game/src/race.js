@@ -1,14 +1,10 @@
-// Race simulation for Aurora Coast GP: garage skin choice, the countdown,
-// player and rival movement, drifting into boost, lap timing, standings,
-// and the deterministic autopilot used by the smoke check.
-
 import { PLAYER, RACE, RIVALS, SKINS, clamp, overlap, seededRandom } from './palette.js';
 import { buildTrack, segmentAt } from './course.js';
 
 export function applySkin(state, index) {
-  const wrapped = ((index % SKINS.length) + SKINS.length) % SKINS.length;
-  const skin = SKINS[wrapped];
-  state.skinIndex = wrapped;
+  const skinIndex = ((index % SKINS.length) + SKINS.length) % SKINS.length;
+  const skin = SKINS[skinIndex];
+  state.skinIndex = skinIndex;
   state.player.color = skin.color;
   state.player.accent = skin.accent;
   state.player.style = skin.style;
@@ -93,18 +89,18 @@ export function playerPosition(state) {
   return standings(state).findIndex((row) => row.car.id === 'player') + 1;
 }
 
-function rivalPace(state, rival) {
-  const ahead = segmentAt(state.track, rival.z + 950);
-  const curvePenalty = Math.abs(ahead.curve) * 600;
+function rivalTarget(state, rival) {
+  const seg = segmentAt(state.track, rival.z + 950);
+  const curvePenalty = Math.abs(seg.curve) * 600;
   const gap = state.player.z - rival.z;
   const rubber = clamp(gap * 0.014, -520, 520);
   return clamp(RACE.maxSpeed * rival.skill - curvePenalty + rubber, 4200, RACE.maxSpeed);
 }
 
-function moveRival(state, rival, dt) {
+function stepRival(state, rival, dt) {
   if (rival.finished) return;
   const seg = segmentAt(state.track, rival.z);
-  const target = rivalPace(state, rival);
+  const target = rivalTarget(state, rival);
   const accel = rival.speed < target ? 3650 : 5200;
   rival.speed += clamp(target - rival.speed, -accel * dt, accel * dt);
   rival.wobble += dt * 1.65;
@@ -117,7 +113,7 @@ function moveRival(state, rival, dt) {
   }
 }
 
-function movePlayer(state, input, dt) {
+function stepPlayer(state, input, dt) {
   const p = state.player;
   if (p.finished) return;
   const seg = segmentAt(state.track, p.z);
@@ -177,9 +173,7 @@ function movePlayer(state, input, dt) {
     p.bestLapTime = p.bestLapTime === null ? lapTime : Math.min(p.bestLapTime, lapTime);
     p.lapStartTime = state.time;
   }
-  if (Math.abs(p.x - startX) > 0.001 && p.speed > 6500) {
-    state.events.push({ type: 'skid', x: p.x, z: p.z, strength: speedPercent });
-  }
+  if (Math.abs(p.x - startX) > 0.001 && p.speed > 6500) state.events.push({ type: 'skid', x: p.x, z: p.z, strength: speedPercent });
   if (p.z >= state.track.trackLength * RACE.laps && !p.finished) {
     p.finished = true;
     p.finishTime = state.time;
@@ -208,8 +202,8 @@ export function stepRace(state, input = {}, dt = 1 / 60) {
   }
   state.time += dt;
   state.messageTimer -= dt;
-  movePlayer(state, input, dt);
-  for (const rival of state.rivals) moveRival(state, rival, dt);
+  stepPlayer(state, input, dt);
+  for (const rival of state.rivals) stepRival(state, rival, dt);
   const lap = state.player.lap;
   if (lap > 1 && state.messageTimer <= 0 && !state.player.finished) {
     state.message = lap === RACE.laps ? 'FINAL LAP' : `LAP ${lap}`;
@@ -220,15 +214,15 @@ export function stepRace(state, input = {}, dt = 1 / 60) {
 
 export function autoInput(state) {
   const p = state.player;
-  const ahead = segmentAt(state.track, p.z + 1450);
-  const targetX = clamp(-ahead.curve * 0.16, -0.55, 0.55);
-  const braking = Math.abs(ahead.curve) > 4.4 && p.speed > 8400;
+  const seg = segmentAt(state.track, p.z + 1450);
+  const targetX = clamp(-seg.curve * 0.16, -0.55, 0.55);
+  const braking = Math.abs(seg.curve) > 4.4 && p.speed > 8400;
   return {
     up: !braking,
     down: braking,
     left: p.x > targetX + 0.05,
     right: p.x < targetX - 0.05,
-    drift: Math.abs(ahead.curve) > 3.4 && p.speed > 6900,
+    drift: Math.abs(seg.curve) > 3.4 && p.speed > 6900,
   };
 }
 
