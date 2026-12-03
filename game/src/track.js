@@ -1,54 +1,110 @@
-// Circuit geometry: turns control points into a sampled centreline the whole game measures against.
-import { RACE } from "./config.js";
+import { VIEW, easeInOut, seededRandom } from './config.js';
 
-export function buildTrack(def) {
-  const pts = def.points.map(([x, y]) => ({ x, y }));
-  const samples = [];
-  const n = pts.length;
-  for (let i = 0; i < n; i++) {
-    const p0 = pts[(i + n - 1) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
-    for (let s = 0; s < 24; s++) {
-      const t = s / 24, t2 = t * t, t3 = t2 * t;
-      samples.push({
-        x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
-        y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
-      });
-    }
+const SPRITE_KINDS = ['palm', 'lamp', 'billboard', 'container', 'tireStack', 'grandstand', 'lighthouse', 'crane', 'crowd', 'sign'];
+
+function addSegment(segments, curve, y) {
+  const n = segments.length;
+  segments.push({
+    index: n,
+    curve,
+    p1: { world: { y: lastY(segments), z: n * VIEW.segmentLength }, camera: {}, screen: {} },
+    p2: { world: { y, z: (n + 1) * VIEW.segmentLength }, camera: {}, screen: {} },
+    sprites: [],
+    cars: [],
+    color: Math.floor(n / 3) % 2,
+  });
+}
+
+function lastY(segments) {
+  return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
+}
+
+function addRoad(segments, enter, hold, leave, curve, y) {
+  const startY = lastY(segments);
+  const endY = startY + y * VIEW.segmentLength;
+  const total = enter + hold + leave;
+  for (let n = 0; n < enter; n += 1) addSegment(segments, easeInOut(0, curve, n / enter), easeInOut(startY, endY, n / total));
+  for (let n = 0; n < hold; n += 1) addSegment(segments, curve, easeInOut(startY, endY, (enter + n) / total));
+  for (let n = 0; n < leave; n += 1) addSegment(segments, easeInOut(curve, 0, n / leave), easeInOut(startY, endY, (enter + hold + n) / total));
+}
+
+function addStraight(segments, num, y = 0) {
+  addRoad(segments, num, num, num, 0, y);
+}
+
+function addCurve(segments, num, curve, y = 0) {
+  addRoad(segments, num, num, num, curve, y);
+}
+
+function addHill(segments, num, y) {
+  addRoad(segments, num, num, num, 0, y);
+}
+
+function addSCurves(segments) {
+  addRoad(segments, 18, 18, 18, -3.2, 4);
+  addRoad(segments, 18, 18, 18, 3.4, -3);
+  addRoad(segments, 16, 16, 16, -4.6, 2);
+  addRoad(segments, 16, 16, 16, 4.8, -2);
+}
+
+function decorate(segments) {
+  const rand = seededRandom(20261203);
+  for (let n = 8; n < segments.length; n += 1) {
+    const seg = segments[n];
+    const side = n % 2 === 0 ? -1 : 1;
+    if (n % 5 === 0) seg.sprites.push({ kind: 'palm', offset: side * (1.25 + rand() * 0.5), scale: 0.9 + rand() * 0.5 });
+    if (n % 7 === 0) seg.sprites.push({ kind: 'lamp', offset: -side * 1.18, scale: 1 });
+    if (n % 17 === 0) seg.sprites.push({ kind: 'billboard', offset: side * 1.65, scale: 1.15, label: ['VOLTA', 'NOVA TIRES', 'ORBIT COLA', 'KAIJU OIL'][Math.floor(rand() * 4)] });
+    if (n % 23 === 0) seg.sprites.push({ kind: 'container', offset: -side * 1.8, scale: 1.2, label: ['#ef476f', '#ffd166', '#06d6a0', '#118ab2'][Math.floor(rand() * 4)] });
+    if (n % 29 === 0) seg.sprites.push({ kind: 'tireStack', offset: side * 1.12, scale: 0.9 });
+    if (n % 41 === 0) seg.sprites.push({ kind: 'crowd', offset: -side * 1.45, scale: 1.1 });
+    if (n % 53 === 0) seg.sprites.push({ kind: 'sign', offset: side * 1.3, scale: 1, label: seg.curve > 1 ? '>>>' : seg.curve < -1 ? '<<<' : 'GP' });
   }
-  let length = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const a = samples[i], b = samples[(i + 1) % samples.length];
-    a.heading = Math.atan2(b.y - a.y, b.x - a.x);
-    length += Math.hypot(b.x - a.x, b.y - a.y);
-    a.cumulative = length;
-  }
-  return { name: def.name, samples, length, gates: checkpointGates(samples) };
+  const start = segments[4];
+  start.sprites.push({ kind: 'grandstand', offset: -1.75, scale: 1.5 });
+  start.sprites.push({ kind: 'grandstand', offset: 1.75, scale: 1.5 });
+  segments[120].sprites.push({ kind: 'lighthouse', offset: 2.1, scale: 1.7 });
+  segments[210].sprites.push({ kind: 'crane', offset: -2.0, scale: 1.6 });
+  segments[300].sprites.push({ kind: 'lighthouse', offset: -2.0, scale: 1.4 });
 }
 
-// Eight ordered gates: a lap only counts when every gate is crossed in sequence.
-export function checkpointGates(samples) {
-  const gates = [];
-  for (let g = 0; g < 8; g++) gates.push(Math.floor((g / 8) * samples.length));
-  return gates;
+export function buildTrack() {
+  const segments = [];
+  addStraight(segments, 16, 0);
+  addCurve(segments, 22, 2.2, 6);
+  addHill(segments, 18, 12);
+  addCurve(segments, 24, -3.6, -8);
+  addSCurves(segments);
+  addCurve(segments, 26, 5.2, 5);
+  addStraight(segments, 20, -6);
+  addCurve(segments, 28, -5.8, 3);
+  addHill(segments, 20, -14);
+  addCurve(segments, 24, 3.1, 8);
+  addStraight(segments, 18, -7);
+  decorate(segments);
+  const trackLength = segments.length * VIEW.segmentLength;
+  return { segments, trackLength, segmentCount: segments.length };
 }
 
-export function nearestSample(track, x, y, hint = 0) {
-  let best = hint, bestD = Infinity;
-  const total = track.samples.length;
-  for (let off = -40; off <= 40; off++) {
-    const i = ((hint + off) % total + total) % total;
-    const s = track.samples[i];
-    const d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
-    if (d < bestD) { bestD = d; best = i; }
-  }
-  return { index: best, distance: Math.sqrt(bestD) };
+export function segmentAt(track, z) {
+  const index = Math.floor(z / VIEW.segmentLength) % track.segmentCount;
+  return track.segments[(index + track.segmentCount) % track.segmentCount];
 }
 
-export function isOnRoad(track, x, y, hint) {
-  return nearestSample(track, x, y, hint).distance <= RACE.roadHalfWidth;
+export function percentRemaining(z, segmentLength = VIEW.segmentLength) {
+  return (z % segmentLength) / segmentLength;
 }
 
-export function pointAhead(track, index, ahead) {
-  const total = track.samples.length;
-  return track.samples[((index + ahead) % total + total) % total];
+export function increase(start, increment, max) {
+  let result = start + increment;
+  while (result >= max) result -= max;
+  while (result < 0) result += max;
+  return result;
 }
+
+export function exponentialFog(distance, density = VIEW.fogDensity) {
+  const d = distance * density;
+  return 1 / Math.pow(Math.E, d * d);
+}
+
+export { SPRITE_KINDS };

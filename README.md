@@ -1,16 +1,16 @@
-# Serpent Circuit GP
+# Solaris GP — Neon Coast Grand Prix
 
 [![make.fun](https://make.fun/badge/best-racing-game-20261202-2000.svg)](https://make.fun/bounty/best-racing-game-20261202-2000)
 [![rank](https://make.fun/badge/best-racing-game-20261202-2000/alpha-working/best-racing-game-20261202-2000/rank.svg)](https://make.fun/bounty/best-racing-game-20261202-2000)
 [![reward](https://make.fun/badge/best-racing-game-20261202-2000/alpha-working/best-racing-game-20261202-2000/reward.svg)](https://make.fun/bounty/best-racing-game-20261202-2000)
 
-![Serpent Circuit GP cover](screenshots/1-cover.jpg)
+![Solaris GP cover](screenshots/1-cover.png)
 
-Serpent Circuit GP is an original top-down browser racing game built for the
+Solaris GP is an original chase-camera browser racing game built for the
 [make.fun racing game bounty](https://make.fun/bounty/best-racing-game-20261202-2000).
-Race a six-car field around a serpent circuit over three laps: brake early for
-the tight bends, drift to charge boost, and read the lap counter and speed
-readout as you chase the chequered flag.
+Race an eight-car field around the Neon Coast circuit over three laps at
+sunset: out-brake named rivals into the bends, drift to charge nitro, and read
+the position, lap, speed, and timer HUD as you chase the finish gantry.
 
 ## Play
 

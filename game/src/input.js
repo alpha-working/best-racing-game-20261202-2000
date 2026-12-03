@@ -1,29 +1,55 @@
-// Player input: keyboard driving plus mouse buttons on the menus.
-export function createInputState() {
-  const keys = new Set();
-  const state = { keys, clicked: null };
-  window.addEventListener("keydown", (e) => { keys.add(e.code); if (e.code.startsWith("Arrow")) e.preventDefault(); });
-  window.addEventListener("keyup", (e) => keys.delete(e.code));
-  return state;
+export function createInput() {
+  return { up: false, down: false, left: false, right: false, drift: false, start: false };
 }
 
-export function readDrivingInput(state) {
-  const k = state.keys;
-  return {
-    throttle: k.has("KeyW") || k.has("ArrowUp"),
-    brake: k.has("KeyS") || k.has("ArrowDown"),
-    steer: (k.has("KeyA") || k.has("ArrowLeft") ? -1 : 0) + (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0),
-    drift: k.has("Space") || k.has("ShiftLeft") || k.has("ShiftRight"),
-    restart: k.has("KeyR"),
+export function attachInput(canvas, input, onStart) {
+  const keyMap = {
+    ArrowUp: 'up',
+    KeyW: 'up',
+    ArrowDown: 'down',
+    KeyS: 'down',
+    ArrowLeft: 'left',
+    KeyA: 'left',
+    ArrowRight: 'right',
+    KeyD: 'right',
+    Space: 'drift',
+    ShiftLeft: 'drift',
+    ShiftRight: 'drift',
   };
+  window.addEventListener('keydown', (event) => {
+    if (keyMap[event.code]) {
+      input[keyMap[event.code]] = true;
+      event.preventDefault();
+    }
+    if (event.code === 'Enter') onStart();
+  });
+  window.addEventListener('keyup', (event) => {
+    if (keyMap[event.code]) {
+      input[keyMap[event.code]] = false;
+      event.preventDefault();
+    }
+  });
+  canvas.addEventListener('pointerdown', (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((event.clientY - rect.top) / rect.height) * canvas.height;
+    if (x > canvas.width / 2 - 170 && x < canvas.width / 2 + 170 && y > 440 && y < 550) onStart();
+    else onStart();
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (event.buttons !== 1) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    input.left = x < 0.42;
+    input.right = x > 0.58;
+    input.up = true;
+  });
+  window.addEventListener('pointerup', () => {
+    input.left = false;
+    input.right = false;
+  });
 }
 
-export function bindMenuClicks(canvas, buttons, onPick) {
-  canvas.addEventListener("click", (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
-    const hit = buttons.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
-    if (hit) onPick(hit.id);
-  });
+export function steerValue(input) {
+  return (input.right ? 1 : 0) - (input.left ? 1 : 0);
 }
