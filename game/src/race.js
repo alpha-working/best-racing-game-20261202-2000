@@ -1,5 +1,5 @@
-import { PLAYER, RACE, RIVALS, clamp, overlap, seededRandom } from './config.js';
-import { buildTrack, increase, segmentAt } from './track.js';
+import { PLAYER, RACE, RIVALS, clamp, overlap, seededRandom } from './palette.js';
+import { buildTrack, segmentAt } from './course.js';
 
 export function createRace(seed = 20261203) {
   const track = buildTrack();
@@ -7,7 +7,7 @@ export function createRace(seed = 20261203) {
   const rivals = RIVALS.map((rival, i) => ({
     ...rival,
     id: `rival-${i}`,
-    z: 1500 + (7 - i) * 540 + rand() * 80,
+    z: 1400 + (7 - i) * 520 + rand() * 70,
     x: rival.lane,
     speed: 0,
     finished: false,
@@ -34,16 +34,18 @@ export function createRace(seed = 20261203) {
       boost: 0,
       scrape: 0,
       offRoad: false,
+      lapStartTime: 0,
+      lastLapTime: null,
+      bestLapTime: null,
+      driftScore: 0,
+      topSpeed: 0,
     },
     rivals,
     events: [],
     message: '3',
     messageTimer: 0,
+    particles: [],
   };
-}
-
-function totalDistance(state, car) {
-  return car.z;
 }
 
 function lapOf(state, car) {
@@ -55,9 +57,8 @@ function progressOf(state, car) {
 }
 
 export function standings(state) {
-  const cars = [state.player, ...state.rivals];
-  return cars
-    .map((car) => ({ car, distance: totalDistance(state, car), lap: lapOf(state, car), progress: progressOf(state, car) }))
+  return [state.player, ...state.rivals]
+    .map((car) => ({ car, distance: car.z, lap: lapOf(state, car), progress: progressOf(state, car) }))
     .sort((a, b) => b.distance - a.distance);
 }
 
@@ -65,22 +66,22 @@ export function playerPosition(state) {
   return standings(state).findIndex((row) => row.car.id === 'player') + 1;
 }
 
-function targetSpeedForRival(state, rival) {
-  const seg = segmentAt(state.track, rival.z + 900);
-  const curvePenalty = Math.abs(seg.curve) * 620;
-  const playerGap = state.player.z - rival.z;
-  const rubber = clamp(playerGap * 0.018, -650, 650);
+function rivalTarget(state, rival) {
+  const seg = segmentAt(state.track, rival.z + 950);
+  const curvePenalty = Math.abs(seg.curve) * 600;
+  const gap = state.player.z - rival.z;
+  const rubber = clamp(gap * 0.014, -520, 520);
   return clamp(RACE.maxSpeed * rival.skill - curvePenalty + rubber, 4200, RACE.maxSpeed);
 }
 
 function stepRival(state, rival, dt) {
   if (rival.finished) return;
   const seg = segmentAt(state.track, rival.z);
-  const target = targetSpeedForRival(state, rival);
-  const accel = rival.speed < target ? 3600 : 5200;
+  const target = rivalTarget(state, rival);
+  const accel = rival.speed < target ? 3650 : 5200;
   rival.speed += clamp(target - rival.speed, -accel * dt, accel * dt);
-  rival.wobble += dt * 1.7;
-  const desiredX = clamp(rival.lane + Math.sin(rival.wobble) * 0.08 - seg.curve * 0.025, -0.82, 0.82);
+  rival.wobble += dt * 1.65;
+  const desiredX = clamp(rival.lane + Math.sin(rival.wobble) * 0.08 - seg.curve * 0.024, -0.82, 0.82);
   rival.x += clamp(desiredX - rival.x, -dt * 0.9, dt * 0.9);
   rival.z += rival.speed * dt;
   if (rival.z >= state.track.trackLength * RACE.laps && !rival.finished) {
@@ -105,6 +106,7 @@ function stepPlayer(state, input, dt) {
   if (drifting) {
     p.drift = clamp(p.drift + dt * 3.2, 0, 1);
     p.driftCharge = clamp(p.driftCharge + dt * RACE.driftChargeRate, 0, 1);
+    p.driftScore += dt * (48 + 180 * p.drift) * speedPercent;
     p.x += (input.left ? -1 : 1) * dt * 0.55;
     state.events.push({ type: 'drift', x: p.x, z: p.z, strength: p.drift });
   } else {
@@ -121,7 +123,7 @@ function stepPlayer(state, input, dt) {
   else if (input.down) p.speed -= RACE.brake * dt;
   else p.speed -= RACE.coast * dt;
   if (p.boost > 0) {
-    p.speed += 5200 * dt;
+    p.speed += 5350 * dt;
     p.boost -= dt;
   }
   if (p.offRoad && p.speed > RACE.offRoadLimit) p.speed -= RACE.offRoadDecel * dt;
@@ -138,8 +140,16 @@ function stepPlayer(state, input, dt) {
 
   p.x = clamp(p.x, -2.15, 2.15);
   p.speed = clamp(p.speed, 0, p.boost > 0 ? RACE.boostSpeed : RACE.maxSpeed);
+  p.topSpeed = Math.max(p.topSpeed || 0, p.speed);
+  const previousLap = p.lap;
   p.z += p.speed * dt;
   p.lap = lapOf(state, p);
+  if (p.lap > previousLap) {
+    const lapTime = state.time - (p.lapStartTime || 0);
+    p.lastLapTime = lapTime;
+    p.bestLapTime = p.bestLapTime === null ? lapTime : Math.min(p.bestLapTime, lapTime);
+    p.lapStartTime = state.time;
+  }
   if (Math.abs(p.x - startX) > 0.001 && p.speed > 6500) state.events.push({ type: 'skid', x: p.x, z: p.z, strength: speedPercent });
   if (p.z >= state.track.trackLength * RACE.laps && !p.finished) {
     p.finished = true;
@@ -180,15 +190,15 @@ export function stepRace(state, input = {}, dt = 1 / 60) {
 
 export function autoInput(state) {
   const p = state.player;
-  const seg = segmentAt(state.track, p.z + 1400);
+  const seg = segmentAt(state.track, p.z + 1450);
   const targetX = clamp(-seg.curve * 0.16, -0.55, 0.55);
-  const braking = Math.abs(seg.curve) > 4.4 && p.speed > 8200;
+  const braking = Math.abs(seg.curve) > 4.4 && p.speed > 8400;
   return {
     up: !braking,
     down: braking,
     left: p.x > targetX + 0.05,
     right: p.x < targetX - 0.05,
-    drift: Math.abs(seg.curve) > 3.4 && p.speed > 6800,
+    drift: Math.abs(seg.curve) > 3.4 && p.speed > 6900,
   };
 }
 
@@ -226,6 +236,10 @@ export function snapshotState(state) {
       speed: Number(state.player.speed.toFixed(3)),
       lap: state.player.lap,
       finished: state.player.finished,
+      driftScore: Number((state.player.driftScore || 0).toFixed(3)),
+      topSpeed: Number((state.player.topSpeed || 0).toFixed(3)),
+      lastLapTime: state.player.lastLapTime === null ? null : Number(state.player.lastLapTime.toFixed(3)),
+      bestLapTime: state.player.bestLapTime === null ? null : Number(state.player.bestLapTime.toFixed(3)),
     },
     rivals: state.rivals.map((r) => ({
       name: r.name,

@@ -6,7 +6,6 @@ import { buildDossier } from './vendor/makefun-game.ts';
 const here = dirname(fileURLToPath(import.meta.url));
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-// Caps mirror the racing kit gate: dossier text, screenshot count/size, and game tree limits.
 const caps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },

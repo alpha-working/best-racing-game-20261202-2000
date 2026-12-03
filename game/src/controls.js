@@ -29,12 +29,8 @@ export function attachInput(canvas, input, onStart) {
       event.preventDefault();
     }
   });
-  canvas.addEventListener('pointerdown', (event) => {
-    const rect = canvas.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((event.clientY - rect.top) / rect.height) * canvas.height;
-    if (x > canvas.width / 2 - 170 && x < canvas.width / 2 + 170 && y > 440 && y < 550) onStart();
-    else onStart();
+  canvas.addEventListener('pointerdown', () => {
+    onStart();
   });
   canvas.addEventListener('pointermove', (event) => {
     if (event.buttons !== 1) return;
