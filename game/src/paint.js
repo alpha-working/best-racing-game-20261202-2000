@@ -1,4 +1,4 @@
-import { PALETTE, RACE, VIEW, clamp, lerp, shade } from './palette.js';
+import { PALETTE, RACE, SKINS, VIEW, clamp, lerp, shade } from './palette.js';
 import { exponentialFog, percentRemaining, segmentAt } from './course.js';
 import { playerPosition, standings } from './race.js';
 
@@ -1156,6 +1156,12 @@ function drawHud(ctx, state) {
     displayText(ctx, label, VIEW.width / 2, 238, {
       size: label === 'GO!' ? 92 : 118, align: 'center', fill: label === 'GO!' ? '#00e676' : '#ffffff', lineWidth: 15, rotate: -0.03,
     });
+  }
+  displayText(ctx, 'ESC PAUSE', VIEW.width / 2, 708, {
+    size: 17, align: 'center', fill: 'rgba(255,255,255,0.85)', lineWidth: 5,
+  });
+  if (state.phase === 'countdown') {
+    // countdown banner is drawn by the branch above
   } else if (state.message && state.messageTimer > 0) {
     displayText(ctx, state.message, VIEW.width / 2, 150, {
       size: state.message.length > 7 ? 64 : 84,
@@ -1202,6 +1208,73 @@ function drawTitle(ctx, state) {
   ctx.moveTo(VIEW.width / 2 - 132, 466);
   ctx.lineTo(VIEW.width / 2 + 132, 466);
   ctx.stroke();
+}
+
+function drawGarage(ctx, state) {
+  drawGame(ctx, state, { title: true });
+  const skin = SKINS[state.skinIndex || 0];
+  displayText(ctx, 'GARAGE', VIEW.width / 2, 92, {
+    size: 72, align: 'center', stops: [[0, '#ffffff'], [0.48, '#ffe45e'], [1, '#ff8500']], lineWidth: 13, rotate: -0.02, skew: -0.05,
+  });
+  displayText(ctx, 'CHOOSE YOUR SKIN', VIEW.width / 2, 140, {
+    size: 28, align: 'center', fill: PALETTE.cyan, lineWidth: 8, skew: -0.05,
+  });
+  drawCheckeredLine(ctx, VIEW.width / 2 - 190, 158, 380, 12);
+  displayText(ctx, '◀ ▶ CHOOSE SKIN · ENTER START RACE', VIEW.width / 2, 200, {
+    size: 24, align: 'center', fill: '#ffffff', lineWidth: 7,
+  });
+  ctx.fillStyle = 'rgba(5,8,20,0.42)';
+  ctx.beginPath();
+  ctx.ellipse(VIEW.width / 2, 548, 330, 42, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawCar(ctx, VIEW.width / 2, 556, 560, state.player, { steer: 0, brake: false, phase: 0 });
+  displayText(ctx, skin.name, VIEW.width / 2, 612, {
+    size: 40, align: 'center', stops: [[0, '#ffffff'], [1, skin.color]], lineWidth: 10, rotate: -0.015,
+  });
+  displayText(ctx, state.player.team.toUpperCase(), VIEW.width / 2, 646, {
+    size: 20, align: 'center', fill: '#e0f7ff', lineWidth: 6,
+  });
+  const swatchW = 92;
+  const gap = 18;
+  const totalW = SKINS.length * swatchW + (SKINS.length - 1) * gap;
+  const startX = VIEW.width / 2 - totalW / 2;
+  SKINS.forEach((item, i) => {
+    const x = startX + i * (swatchW + gap);
+    const selected = i === (state.skinIndex || 0);
+    const y = selected ? 668 : 676;
+    ctx.fillStyle = item.color;
+    roundedPath(ctx, x, y, swatchW, 30, 9);
+    ctx.fill();
+    ctx.fillStyle = item.accent;
+    ctx.fillRect(x + 10, y + 20, swatchW - 20, 5);
+    ctx.strokeStyle = selected ? '#ffffff' : 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = selected ? 4 : 2;
+    roundedPath(ctx, x, y, swatchW, 30, 9);
+    ctx.stroke();
+    if (selected) {
+      displayText(ctx, '▼', x + swatchW / 2, y - 6, { size: 20, align: 'center', fill: '#ffffff', lineWidth: 5 });
+    }
+  });
+  displayText(ctx, '◀', startX - 44, 694, { size: 34, align: 'center', fill: '#ffffff', lineWidth: 7 });
+  displayText(ctx, '▶', startX + totalW + 44, 694, { size: 34, align: 'center', fill: '#ffffff', lineWidth: 7 });
+}
+
+function drawPause(ctx, state) {
+  ctx.fillStyle = 'rgba(5,8,20,0.58)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  displayText(ctx, 'PAUSED', VIEW.width / 2, 300, {
+    size: 92, align: 'center', stops: [[0, '#ffffff'], [0.5, '#ffe45e'], [1, '#ff8500']], lineWidth: 15, rotate: -0.02, skew: -0.05,
+  });
+  drawCheckeredLine(ctx, VIEW.width / 2 - 210, 326, 420, 12);
+  displayText(ctx, 'ESC / P — RESUME', VIEW.width / 2, 392, {
+    size: 32, align: 'center', fill: '#ffffff', lineWidth: 8,
+  });
+  displayText(ctx, 'ENTER — RESTART TO GARAGE', VIEW.width / 2, 442, {
+    size: 32, align: 'center', fill: PALETTE.cyan, lineWidth: 8,
+  });
+  displayText(ctx, 'WASD / ARROWS DRIVE · SPACE DRIFT', VIEW.width / 2, 492, {
+    size: 24, align: 'center', fill: '#e0f7ff', lineWidth: 7,
+  });
 }
 
 function drawResults(ctx, state) {
@@ -1327,6 +1400,11 @@ export function drawGame(ctx, state, options = {}) {
 }
 
 export function drawFrame(ctx, state, options = {}) {
+  if (state.phase === 'garage') {
+    drawGarage(ctx, state);
+    return;
+  }
   if (options.title) drawTitle(ctx, state);
   else drawGame(ctx, state, options);
+  if (state.paused && state.phase !== 'finished') drawPause(ctx, state);
 }

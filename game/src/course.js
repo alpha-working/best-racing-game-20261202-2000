@@ -1,13 +1,19 @@
+// Aurora Coast circuit construction. The road is a chain of short segments;
+// each segment carries its curve, its height, a scenery zone, and any
+// roadside sprites placed on it. Everything is seeded, so the circuit is
+// identical on every load.
+
 import { VIEW, easeInOut, seededRandom } from './palette.js';
 
-const LABELS = ['AURORA GP', 'NOVA TIRES', 'ORBIT COLA', 'KAIJU OIL', 'VOLTA', 'LUMEN FUEL'];
-const CONTAINER_COLORS = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#ff8500'];
+const SPONSORS = ['AURORA GP', 'NOVA TIRES', 'ORBIT COLA', 'KAIJU OIL', 'VOLTA', 'LUMEN FUEL'];
+const CONTAINER_PAINT = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#ff8500'];
 
-function lastY(segments) {
-  return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
+function topHeight(segments) {
+  if (segments.length === 0) return 0;
+  return segments[segments.length - 1].p2.world.y;
 }
 
-function zoneFor(index) {
+function zoneName(index) {
   if (index < 46) return 'start';
   if (index < 150) return 'harbor';
   if (index < 250) return 'palm';
@@ -16,48 +22,54 @@ function zoneFor(index) {
   return 'festival';
 }
 
-function addSegment(segments, curve, y) {
+function pushSegment(segments, curve, y) {
   const n = segments.length;
   segments.push({
     index: n,
     curve,
-    zone: zoneFor(n),
-    p1: { world: { y: lastY(segments), z: n * VIEW.segmentLength }, camera: {}, screen: {} },
+    zone: zoneName(n),
+    p1: { world: { y: topHeight(segments), z: n * VIEW.segmentLength }, camera: {}, screen: {} },
     p2: { world: { y, z: (n + 1) * VIEW.segmentLength }, camera: {}, screen: {} },
     sprites: [],
     color: Math.floor(n / 3) % 2,
   });
 }
 
-function addRoad(segments, enter, hold, leave, curve, y) {
-  const startY = lastY(segments);
+function pushStretch(segments, enter, hold, leave, curve, y) {
+  const startY = topHeight(segments);
   const endY = startY + y * VIEW.segmentLength;
   const total = enter + hold + leave;
-  for (let n = 0; n < enter; n += 1) addSegment(segments, easeInOut(0, curve, n / enter), easeInOut(startY, endY, n / total));
-  for (let n = 0; n < hold; n += 1) addSegment(segments, curve, easeInOut(startY, endY, (enter + n) / total));
-  for (let n = 0; n < leave; n += 1) addSegment(segments, easeInOut(curve, 0, n / leave), easeInOut(startY, endY, (enter + hold + n) / total));
+  for (let n = 0; n < enter; n += 1) {
+    pushSegment(segments, easeInOut(0, curve, n / enter), easeInOut(startY, endY, n / total));
+  }
+  for (let n = 0; n < hold; n += 1) {
+    pushSegment(segments, curve, easeInOut(startY, endY, (enter + n) / total));
+  }
+  for (let n = 0; n < leave; n += 1) {
+    pushSegment(segments, easeInOut(curve, 0, n / leave), easeInOut(startY, endY, (enter + hold + n) / total));
+  }
 }
 
 function straight(segments, num, y = 0) {
-  addRoad(segments, num, num, num, 0, y);
+  pushStretch(segments, num, num, num, 0, y);
 }
 
-function curve(segments, num, amount, y = 0) {
-  addRoad(segments, num, num, num, amount, y);
+function bend(segments, num, amount, y = 0) {
+  pushStretch(segments, num, num, num, amount, y);
 }
 
 function hill(segments, num, y) {
-  addRoad(segments, num, num, num, 0, y);
+  pushStretch(segments, num, num, num, 0, y);
 }
 
-function sCurves(segments) {
-  addRoad(segments, 18, 18, 18, -3.1, 4);
-  addRoad(segments, 18, 18, 18, 3.5, -3);
-  addRoad(segments, 16, 16, 16, -4.7, 2);
-  addRoad(segments, 16, 16, 16, 4.9, -2);
+function esses(segments) {
+  pushStretch(segments, 18, 18, 18, -3.1, 4);
+  pushStretch(segments, 18, 18, 18, 3.5, -3);
+  pushStretch(segments, 16, 16, 16, -4.7, 2);
+  pushStretch(segments, 16, 16, 16, 4.9, -2);
 }
 
-function decorate(segments) {
+function plantScenery(segments) {
   const rand = seededRandom(20261203);
   for (let n = 8; n < segments.length; n += 1) {
     const seg = segments[n];
@@ -65,8 +77,8 @@ function decorate(segments) {
     if (n % 5 === 0) seg.sprites.push({ kind: 'palm', offset: side * (1.22 + rand() * 0.55), scale: 0.9 + rand() * 0.55 });
     if (n % 7 === 0) seg.sprites.push({ kind: 'lamp', offset: -side * 1.16, scale: 1 });
     if (n % 13 === 0) seg.sprites.push({ kind: 'cone', offset: side * 1.08, scale: 0.8 });
-    if (n % 17 === 0) seg.sprites.push({ kind: 'billboard', offset: side * 1.66, scale: 1.18, label: LABELS[Math.floor(rand() * LABELS.length)] });
-    if (n % 23 === 0) seg.sprites.push({ kind: 'container', offset: -side * 1.82, scale: 1.22, label: CONTAINER_COLORS[Math.floor(rand() * CONTAINER_COLORS.length)] });
+    if (n % 17 === 0) seg.sprites.push({ kind: 'billboard', offset: side * 1.66, scale: 1.18, label: SPONSORS[Math.floor(rand() * SPONSORS.length)] });
+    if (n % 23 === 0) seg.sprites.push({ kind: 'container', offset: -side * 1.82, scale: 1.22, label: CONTAINER_PAINT[Math.floor(rand() * CONTAINER_PAINT.length)] });
     if (n % 29 === 0) seg.sprites.push({ kind: 'tireStack', offset: side * 1.12, scale: 0.92 });
     if (n % 37 === 0) seg.sprites.push({ kind: 'rock', offset: -side * 1.5, scale: 0.9 + rand() * 0.5 });
     if (n % 41 === 0) seg.sprites.push({ kind: 'crowd', offset: -side * 1.46, scale: 1.12 });
@@ -89,24 +101,24 @@ function decorate(segments) {
 export function buildTrack() {
   const segments = [];
   straight(segments, 16, 0);
-  curve(segments, 22, 2.2, 6);
+  bend(segments, 22, 2.2, 6);
   hill(segments, 18, 12);
-  curve(segments, 24, -3.6, -8);
-  sCurves(segments);
-  curve(segments, 26, 5.2, 5);
+  bend(segments, 24, -3.6, -8);
+  esses(segments);
+  bend(segments, 26, 5.2, 5);
   straight(segments, 20, -6);
-  curve(segments, 28, -5.8, 3);
+  bend(segments, 28, -5.8, 3);
   hill(segments, 20, -14);
-  curve(segments, 24, 3.1, 8);
+  bend(segments, 24, 3.1, 8);
   straight(segments, 18, -7);
-  decorate(segments);
+  plantScenery(segments);
   const trackLength = segments.length * VIEW.segmentLength;
   return { segments, trackLength, segmentCount: segments.length };
 }
 
 export function segmentAt(track, z) {
-  const index = Math.floor(z / VIEW.segmentLength) % track.segmentCount;
-  return track.segments[(index + track.segmentCount) % track.segmentCount];
+  const raw = Math.floor(z / VIEW.segmentLength) % track.segmentCount;
+  return track.segments[(raw + track.segmentCount) % track.segmentCount];
 }
 
 export function percentRemaining(z, segmentLength = VIEW.segmentLength) {
@@ -114,6 +126,6 @@ export function percentRemaining(z, segmentLength = VIEW.segmentLength) {
 }
 
 export function exponentialFog(distance, density = VIEW.fogDensity) {
-  const d = distance * density;
-  return 1 / Math.pow(Math.E, d * d);
+  const scaled = distance * density;
+  return 1 / Math.pow(Math.E, scaled * scaled);
 }

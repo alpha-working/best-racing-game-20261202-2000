@@ -1,3 +1,7 @@
+// Aurora Coast GP shared constants: viewport geometry, race tuning,
+// paint colors, the player car, its garage skins, and the rival field.
+// The small math helpers at the bottom are used by every other module.
+
 export const VIEW = {
   width: 1280,
   height: 720,
@@ -52,6 +56,17 @@ export const PLAYER = {
   style: 'dart',
 };
 
+// Garage skins: picking one repaints the player car and swaps its body style.
+export const SKINS = [
+  { name: 'AZURE DART', color: '#00b7ff', accent: '#ffd23f', style: 'dart' },
+  { name: 'CRIMSON WING', color: '#ff4d6d', accent: '#ffe45e', style: 'wing' },
+  { name: 'VIOLET RETRO', color: '#b388ff', accent: '#12002f', style: 'retro' },
+  { name: 'LIME TOURER', color: '#80ed99', accent: '#073b4c', style: 'tourer' },
+  { name: 'SUNSET RACER', color: '#fb8500', accent: '#1d3557', style: 'racer' },
+  { name: 'PINK BUBBLE', color: '#ff8fab', accent: '#ffffff', style: 'bubble' },
+];
+
+// Rival drivers, fastest first. Skill scales each car's target pace.
 export const RIVALS = [
   { name: 'VESK', team: 'Harbor Union', color: '#ff4d6d', accent: '#ffe45e', skill: 0.966, lane: -0.42, style: 'wing' },
   { name: 'MIRA', team: 'Velora Rosa', color: '#ff8fab', accent: '#ffffff', skill: 0.955, lane: 0.38, style: 'bubble' },
@@ -63,7 +78,9 @@ export const RIVALS = [
 ];
 
 export function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
 }
 
 export function lerp(a, b, t) {
@@ -71,15 +88,18 @@ export function lerp(a, b, t) {
 }
 
 export function easeInOut(a, b, t) {
-  return a + (b - a) * (-Math.cos(t * Math.PI) / 2 + 0.5);
+  const eased = -Math.cos(t * Math.PI) / 2 + 0.5;
+  return a + (b - a) * eased;
 }
 
 export function overlap(x1, w1, x2, w2, percent = 1) {
   const half1 = (w1 * percent) / 2;
   const half2 = (w2 * percent) / 2;
-  return !(x1 + half1 < x2 - half2 || x1 - half1 > x2 + half2);
+  const separated = x1 + half1 < x2 - half2 || x1 - half1 > x2 + half2;
+  return !separated;
 }
 
+// Deterministic linear congruential generator so every run replays identically.
 export function seededRandom(seed) {
   let state = seed >>> 0;
   return function next() {
@@ -89,10 +109,10 @@ export function seededRandom(seed) {
 }
 
 export function shade(hex, amount) {
-  const value = parseInt(String(hex).replace('#', ''), 16);
-  if (!Number.isFinite(value)) return hex;
-  const r = clamp(((value >> 16) & 255) + amount, 0, 255);
-  const g = clamp(((value >> 8) & 255) + amount, 0, 255);
-  const b = clamp((value & 255) + amount, 0, 255);
-  return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
+  const numeric = parseInt(String(hex).replace('#', ''), 16);
+  if (!Number.isFinite(numeric)) return hex;
+  const red = clamp(((numeric >> 16) & 255) + amount, 0, 255);
+  const green = clamp(((numeric >> 8) & 255) + amount, 0, 255);
+  const blue = clamp((numeric & 255) + amount, 0, 255);
+  return `rgb(${Math.round(red)},${Math.round(green)},${Math.round(blue)})`;
 }
